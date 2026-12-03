@@ -4,7 +4,7 @@ from flask import Flask
 from threading import Thread
 app=Flask(__name__)
 @app.route('/')
-def _():return "V3.3.5 FINAL EMOJI + USD PNL"
+def _():return "V3.3.6 OLD STRATEGY + AUTO + USD"
 def _r():app.run(host='0.0.0.0',port=10000)
 Thread(target=_r,daemon=True).start()
 TT=os.getenv("TELEGRAM_TOKEN")or os.getenv("BOT_TOKEN")or"";CID=os.getenv("CHAT_ID")or os.getenv("TELEGRAM_CHAT_ID")or""
@@ -20,8 +20,7 @@ act={};cl=[];ps=False;lft={};lta={};lid=0;ls=0;ld=lw=lm=None
 def snd(m):
  try:
   r=requests.post(f"https://api.telegram.org/bot{TT}/sendMessage",data={"chat_id":CID,"text":m[:3900],"parse_mode":"Markdown"},timeout=12)
-  if r.status_code!=200:
-   requests.post(f"https://api.telegram.org/bot{TT}/sendMessage",data={"chat_id":CID,"text":m[:3900]},timeout=12)
+  if r.status_code!=200:requests.post(f"https://api.telegram.org/bot{TT}/sendMessage",data={"chat_id":CID,"text":m[:3900]},timeout=12)
  except:
   try:requests.post(f"https://api.telegram.org/bot{TT}/sendMessage",data={"chat_id":CID,"text":m[:3900]},timeout=12)
   except:0
@@ -74,67 +73,61 @@ def lev(en,sl,b):
 def usd_pnl(sy,sd,en,cur,amt):
  try:
   if not en or not cur or not amt:return 0.0
-  diff=(cur-en) if sd=="LONG" else (en-cur)
-  return float(amt)*float(diff)
+  return float(amt)*float((cur-en) if sd=="LONG" else (en-cur))
  except:return 0.0
-def add(sy,sd,en,ex_,pn,rs,usd=0):cl.append({"dt":datetime.now(W),"date":datetime.now(W).strftime("%Y-%m-%d"),"sym":sy,"side":sd,"entry":en,"exit":ex_,"pnl":pn,"usd":usd,"res":rs});cl.pop(0) if len(cl)>200 else 0
-def rep(p="daily"):
+def add(sy,sd,en,ex_,pn,rs,usd=0):cl.append({"dt":datetime.now(W),"date":datetime.now(W).strftime("%Y-%m-%d"),"sym":sy,"side":sd,"entry":en,"exit":ex_,"pnl":pn,"usd":usd,"res":rs});cl.pop(0) if len(cl)>200 else 0def rep(p="daily"):
  now=datetime.now(W)
  if p=="daily":f=[c for c in cl if c["date"]==now.strftime("%Y-%m-%d")]
  elif p=="weekly":f=[c for c in cl if c["dt"]>=now-timedelta(days=now.weekday())]
  else:f=[c for c in cl if c["dt"].month==now.month]
  if not f:return f"📊 {p.upper()} - No closed {bal():.2f} USD"
  tp=sum(c["pnl"] for c in f);tu=sum(c.get("usd",0) for c in f);w=len([c for c in f if c["pnl"]>0]);wr=w/len(f)*100 if f else 0;d="\n".join([f"{'🟢' if c['pnl']>0 else '🔴'} {c['sym']} {c['side']} {c['pnl']:+.2f}% (${c.get('usd',0):+.2f}) {c['res']}" for c in f[-15:]]);return f"📊 {p.upper()} {now.strftime('%Y-%m-%d')} {bal():.2f} USD T{len(f)} W{w} L{len(f)-w} WR{wr:.1f}% Tot{tp:+.2f}% (${tu:+.2f})\n\n{d}\nA{len(act)}/{MAXT}"
+def select_best_entry(side,last,bos_level,fvg_exists,fvg_mid,ema50):
+ def pd(a,b):return abs(a-b)/b*100 if b else 999
+ if fvg_exists and pd(fvg_mid,bos_level)<0.8:return fvg_mid,"FVG 50% + BOS Confluence 🔥"
+ if pd(ema50,bos_level)<1.0:return ema50,"EMA50 + BOS Confluence 🔥"
+ if fvg_exists:return fvg_mid,"FVG 50% (Imbalance Fill)"
+ return bos_level,"BOS Retest / Major S/R"
 def smc(sym):
- raw=sym.replace(":USDT","");o1=ohlc(raw,'1h',100)
+ raw=sym.replace("/USDT:USDT","/USDT");o1=ohlc(raw,'1h',100)
  if not o1 or len(o1)<60:return f"{sym}: No 1H",0,None
- ch=[c[4] for c in o1];e1=ema(ch,50);hb=ch[-1]>e1;ht="BULL" if hb else "BEAR"
- bs=0;bm="";bt=None
+ ch=[c[4] for c in o1];e1=ema(ch,50);hb=ch[-1]>e1;ht="BULLISH 🟢" if hb else "BEARISH 🔴";bs=0;bm="";bt=None
  for tf in TFS:
-  o=ohlc(raw,tf,120)
-  if not o or len(o)<80:continue
-  cc=[c[4] for c in o];hh=[c[2] for c in o];ll=[c[3] for c in o];vv=[c[5] for c in o];last=cc[-1];em=ema(cc,50);rs=rsi(cc,14);vm=sum(vv[-20:])/20 if len(vv)>=20 else vv[-1]
-  ph=max(hh[-40:-5]);pl=min(ll[-40:-5]);rh=max(hh[-10:-1]);rl=min(ll[-10:-1])
-  bull_bos=cc[-1]>rh and hh[-1]>max(hh[-15:-2]);bear_bos=cc[-1]<rl and ll[-1]<min(ll[-15:-2])
-  fvg_bull=False;fvg_bear=False
-  if len(o)>=3:
-   if ll[-2]>hh[-3] and cc[-1]>hh[-2]:fvg_bull=True
-   if hh[-2]<ll[-3] and cc[-1]<ll[-2]:fvg_bear=True
-  sc=0
-  if bull_bos and fvg_bull:
-   if last>em:sc+=1
-   if 50<rs<75:sc+=1
-   if vv[-1]>vm*1.1:sc+=1
-   sc+=2
-   if hb:sc+=1
+  o=ohlc(raw,tf,100)
+  if not o or len(o)<60:continue
+  cc=[c[4] for c in o];hh=[c[2] for c in o];ll=[c[3] for c in o];vv=[c[5] for c in o];last=cc[-1];em=ema(cc,50);rs=rsi(cc,14);vm=sum(vv[-20:])/20 if len(vv)>=20 else vv[-1];ph=max(hh[-30:-5]);pl=min(ll[-30:-5]);fvg_bull=hh[-3]<ll[-1];fvg_bear=ll[-3]>hh[-1];fvg_mid_bull=(hh[-3]+ll[-1])/2 if fvg_bull else last;fvg_mid_bear=(ll[-3]+hh[-1])/2 if fvg_bear else last;sc=0;reasons=[]
+  if last>ph:
+   if last>em:sc+=1;reasons.append("Above 50EMA")
+   if 50<rs<75:sc+=1;reasons.append(f"RSI {rs:.1f}")
+   if vv[-1]>vm*1.1:sc+=1;reasons.append("Vol OK")
+   if fvg_bull:sc+=1;reasons.append("FVG")
+   if hb:sc+=2;reasons.append("1H Bullish ✅")
    if sc>=4 and sc>bs:
-    bs=sc;entry=last;sl=min(ll[-10:]);rk=entry-sl;rk=entry*0.015 if rk<=0 or rk<entry*0.005 else rk;sl=entry-rk;t1=entry+rk*1.5;t2=entry+rk*3
-    bt={"symbol":sym,"side":"LONG","entry":entry,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":"BOS+FVG","score":sc,"be":False,"amt":0,"last":last,"ht":ht}
-    bm=f"{sym} LONG [{tf}] Q{sc}/6 {fp(last)} {ht} {fp(entry)} BOS+FVG SL{fp(sl)} TP1{fp(t1)} TP2{fp(t2)}"
-  if bear_bos and fvg_bear:
-   sc2=0
-   if last<em:sc2+=1
-   if 25<rs<50:sc2+=1
-   if vv[-1]>vm*1.1:sc2+=1
-   sc2+=2
-   if not hb:sc2+=1
-   if sc2>=4 and sc2>bs:
-    bs=sc2;entry=last;sl=max(hh[-10:]);rk=sl-entry;rk=entry*0.015 if rk<=0 or rk<entry*0.005 else rk;sl=entry+rk;t1=entry-rk*1.5;t2=entry-rk*3
-    bt={"symbol":sym,"side":"SHORT","entry":entry,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":"BOS+FVG","score":sc2,"be":False,"amt":0,"last":last,"ht":ht}
-    bm=f"{sym} SHORT [{tf}] Q{sc2}/6 {fp(last)} {ht} {fp(entry)} BOS+FVG SL{fp(sl)} TP1{fp(t1)} TP2{fp(t2)}"
- return (bm,1,bt) if bm else (f"{sym} Ranging {ht} No BOS+FVG",0,None)
+    bs=sc;be,er=select_best_entry("LONG",last,ph,fvg_bull,fvg_mid_bull,em);sl=min(ll[-10:]);rk=be-sl
+    if rk<=0 or rk<be*0.005:rk=be*0.015;sl=be-rk
+    t1=be+rk*1.5;t2=be+rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"LONG","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ LONG [{tf}] 🟢\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Above EMA50 | RSI {rs:.1f}\nSetup: {', '.join(reasons)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
+  elif last<pl:
+   if last<em:sc+=1;reasons.append("Below 50EMA")
+   if 25<rs<50:sc+=1;reasons.append(f"RSI {rs:.1f}")
+   if vv[-1]>vm*1.1:sc+=1;reasons.append("Vol OK")
+   if fvg_bear:sc+=1;reasons.append("FVG")
+   if not hb:sc+=2;reasons.append("1H Bearish ✅")
+   if sc>=4 and sc>bs:
+    bs=sc;be,er=select_best_entry("SHORT",last,pl,fvg_bear,fvg_mid_bear,em);sl=max(hh[-10:]);rk=sl-be
+    if rk<=0 or rk<be*0.005:rk=be*0.015;sl=be+rk
+    t1=be-rk*1.5;t2=be-rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"SHORT","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ SHORT [{tf}] 🔴\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Below EMA50 | RSI {rs:.1f}\nSetup: {', '.join(reasons)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
+ return (bm,1,bt) if bm else (f"{sym} - Ranging ⚪ | 1H: {ht}",0,None)
 def handle(c,hi,tr):
  if not hi or not tr:return 0,None
  if c in act:
   o=act[c]
   if o['side']==tr['side']:return 0,f"{c} already {o['side']}"
   cur=prc(c)or o['entry'];pn=(cur-o['entry'])/o['entry']*100 if o['side']=="LONG" else (o['entry']-cur)/o['entry']*100
-  if pn>-0.8:return 0,f"FLIP {pn:+.1f}% need -0.8%"
-  if tr.get('score',4)<5:return 0,f"score {tr.get('score')}/6"
-  if tm.time()-lft.get(c,0)<5400:return 0,f"cooldown"
+  if pn>-0.8:return 0,f"🛡️ {c} FLIP BLOCKED: old {o['side']} only {pn:+.2f}% (need -0.8%)"
+  if tr.get('score',4)<5:return 0,f"🛡️ {c} FLIP BLOCKED: new {tr['side']} only {tr.get('score')}/6 weak (need 5/6+)"
+  if tm.time()-lft.get(c,0)<5400:return 0,f"🛡️ {c} FLIP BLOCKED: cooldown"
   close_one(c,"FLIP");snd(f"🔄 FLIP {c} {o['side']}->{tr['side']} {pn:+.2f}%");lft[c]=tm.time()
- act[c]=tr;return 1,None
-def open_auto(tr):
+ act[c]=tr;return 1,Nonedef open_auto(tr):
  try:
   b=bal()
   if b<5 or len(act)>=MAXT:return None
@@ -161,10 +154,7 @@ def close_one(sy,rs="MANUAL"):
    if po['symbol']!=sy:continue
    sz=float(po.get('contracts',0)or 0)
    if abs(sz)==0:continue
-   sz_f=float(po.get('size',sz)or sz);amt=abs(sz_f)
-   side=po.get('side','').lower()
-   sd='buy' if (side=='short' or sz_f<0 or sz<0) else 'sell'
-   closed=False
+   sz_f=float(po.get('size',sz)or sz);amt=abs(sz_f);side=po.get('side','').lower();sd='buy' if (side=='short' or sz_f<0 or sz<0) else 'sell';closed=False
    for idx in [0,1,2]:
     try:
      try:qty=float(ex.amount_to_precision(sy,amt))
@@ -196,8 +186,7 @@ def close_all():
  except:return c
 def sync_exchange():
  try:
-  poss=ex.fetch_positions(params={'accountType':'UNIFIED'})
-  real={p['symbol']:float(p.get('contracts',0)or 0) for p in poss if abs(float(p.get('contracts',0)or 0))>0}
+  poss=ex.fetch_positions(params={'accountType':'UNIFIED'});real={p['symbol']:float(p.get('contracts',0)or 0) for p in poss if abs(float(p.get('contracts',0)or 0))>0}
   for sy in list(act.keys()):
    if sy not in real:
     t=act[sy];cur=prc(sy)or t['entry'];en=t['entry'];sd=t['side'];pn=(cur-en)/en*100 if sd=="LONG" else (en-cur)/en*100;u=usd_pnl(sy,sd,en,cur,t.get('amt',0))
@@ -218,7 +207,6 @@ def sync_exchange():
     else:snd(f"🔒 {sy} closed on Bybit {pn:+.2f}% (${u:+.2f}) {res} {bal():.2f} USD\n\n"+rep("daily"))
     act.pop(sy,None)
  except Exception as e:print(f"sync {e}")
-
 try:
  poss=ex.fetch_positions(params={'accountType':'UNIFIED'})
  for po in poss:
@@ -230,15 +218,14 @@ try:
    if sz<0:sd="SHORT"
    act[sy]={"symbol":sy,"side":sd,"entry":en,"sl":en*0.97 if sd=="LONG" else en*1.03,"tp1":en*1.02 if sd=="LONG" else en*0.98,"tp2":en*1.04 if sd=="LONG" else en*0.96,"tf":"REC","score":5,"be":False,"amt":abs(sz),"lev":5,"margin":0,"entry_reason":"Recovered"};set_sl(sy,act[sy]['sl'],act[sy]['tp2'])
 except:0
-snd(f"🚀 V3.3.5 FINAL EMOJI + USD PNL {bal():.2f} USD {len(act)}/{MAXT} SL GUARANTEED + SYNC")
-while True:
+snd(f"🚀 V3.3.6 OLD STRATEGY + AUTO {bal():.2f} USD {len(act)}/{MAXT} SL GUARANTEED + SYNC")while True:
  try:
   url=f"https://api.telegram.org/bot{TT}/getUpdates?offset={lid+1}&timeout=20";r=requests.get(url,timeout=25).json()
   for u in r.get("result",[]):
    lid=u["update_id"];txt=u.get("message",{}).get("text","")or""
    if not txt:continue
    low=txt.lower().strip();pts=txt.strip().split()
-   if low in ["/start","/help"]:snd(f"🚀 V3.3.5 FINAL {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD {len(act)}/{MAXT} /scan /trade /bal /pause /play /closeall /close PAXG /pnl /daily")
+   if low in ["/start","/help"]:snd(f"🚀 V3.3.6 OLD STRATEGY {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD {len(act)}/{MAXT} /scan /trade /bal /pause /play /closeall /close PAXG /pnl /daily")
    elif low=="/status":snd(f"📊 STATUS {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD A{len(act)}/{MAXT}")
    elif low in ["/pnl","/report","/daily","/today","/weekly","/monthly","/trades","/trade","/activetrade","/active"]:
     if low in ["/trades","/trade","/activetrade","/active"]:
@@ -250,9 +237,7 @@ while True:
       for c_,t in list(act.items()):
        cur=prc(c_) or t['entry'];pn=(cur-t['entry'])/t['entry']*100
        if t['side']=="SHORT":pn=-pn
-       u=usd_pnl(c_,t['side'],t['entry'],cur,t.get('amt',0))
-       em="🟢" if pn>=0 else "🔴"
-       m+=f"{em} {c_} {t['side']} {pn:+.2f}% (${u:+.2f}) BE:{t['be']} {fp(t['entry'])}->{fp(cur)} SL{fp(t['sl'])} TP2{fp(t['tp2'])}\n"
+       u=usd_pnl(c_,t['side'],t['entry'],cur,t.get('amt',0));em="🟢" if pn>=0 else "🔴";m+=f"{em} {c_} {t['side']} {pn:+.2f}% (${u:+.2f}) BE:{t['be']} {fp(t['entry'])}->{fp(cur)} SL{fp(t['sl'])} TP2{fp(t['tp2'])}\n"
       snd(m+"\n"+rep("daily"))
     elif low in ["/pnl","/report"]:snd(rep("daily")+"\n\n"+rep("weekly")+"\n\n"+rep("monthly"))
     elif low in ["/daily","/today"]:snd(rep("daily"))
@@ -261,8 +246,7 @@ while True:
    elif low=="/pause":ps=True;snd(f"⏸️ PAUSED {bal():.2f} USD")
    elif low in ["/play","/resume","/unpause"]:ps=False;snd(f"▶️ RESUMED {bal():.2f} USD")
    elif low=="/bal":snd(f"💰 {bal():.2f} USD {len(act)}/{MAXT}")
-   elif low in ["/closeall","/stop"]:
-    n=close_all();snd(f"🔒 CLOSED ALL {n} {bal():.2f} USD\n\n"+rep("daily"))
+   elif low in ["/closeall","/stop"]:n=close_all();snd(f"🔒 CLOSED ALL {n} {bal():.2f} USD\n\n"+rep("daily"))
    elif low.startswith("/close"):
     if len(pts)>=2:
      co=pts[1].upper()+"/USDT:USDT";poss=ex.fetch_positions(params={'accountType':'UNIFIED'});real=[p['symbol'] for p in poss if float(p.get('contracts',0)or 0)!=0]
@@ -277,13 +261,12 @@ while True:
     else:co=pts[1].upper()+"/USDT:USDT";p=prc(co);snd(f"{pts[1].upper()} = {fp(p)}" if p else "No data")
    elif low.startswith("/coin"):
     if len(pts)<2:snd("Use /coin ZEC")
-    else:
-     co=pts[1].upper()+"/USDT:USDT";snd(f"🔍 Checking {co}...");a,ok,tr=smc(co);snd(f"LIVE\n\n{a}");al,msg=handle(co,ok,tr) if ok else (0,None)
-     if al:
-      ot=open_auto(tr)
-      if ot:act[ot['symbol']]=ot;em2="🟢" if ot['side']=="LONG" else "🔴";snd(f"{em2} {ot['symbol']} {ot['side']} {ot['lev']}x {ot['amt']} {fp(ot['qty_usd'])}\nbal {fp(ot['bal'])}")
-      else:snd("OPEN FAIL or SL FAIL - protected")
-     elif msg:snd(msg)
+    else:co=pts[1].upper()+"/USDT:USDT";snd(f"🔍 Checking {co}...");a,ok,tr=smc(co);snd(f"🚨 LIVE ALERT\n\n{a}" if ok else a);al,msg=handle(co,ok,tr) if ok else (0,None)
+    if al:
+     ot=open_auto(tr)
+     if ot:act[ot['symbol']]=ot;em2="🟢" if ot['side']=="LONG" else "🔴";snd(f"{em2} {ot['symbol']} {ot['side']} {ot['lev']}x {ot['amt']} {fp(ot['qty_usd'])}\nbal {fp(ot['bal'])}")
+     else:snd("OPEN FAIL or SL FAIL - protected")
+    elif msg:snd(msg)
    elif low=="/scan":
     if ps:snd("⏸️ PAUSED use /play");continue
     snd("🔍 SCAN 12 coins...");hq=[]
@@ -295,10 +278,7 @@ while True:
       al,msg=handle(co,hi,tr)
       if al:
        ot=open_auto(tr)
-       if ot:
-        act[ot['symbol']]=ot;em3="🟢" if ot['side']=="LONG" else "🔴"
-        snd(f"{em3} LIVE {ot['symbol']} {ot['side']} [{ot['tf']}] Q{ot['score']}/6 {fp(tr['last'])} {ot['ht']} {fp(ot['entry'])} {ot['entry_reason']} SL{fp(ot['sl'])} TP1{fp(ot['tp1'])} TP2{fp(ot['tp2'])}\n\n{ot['symbol']} {ot['side']} {ot['lev']}x {round(ot['amt'],4)} {fp(ot['qty_usd'])}\nbal {fp(ot['bal'])}")
-        hq.append(f"{co}({tr['tf']})");lta[co]=tm.time()
+       if ot:act[ot['symbol']]=ot;em3="🟢" if ot['side']=="LONG" else "🔴";snd(f"{em3} LIVE {ot['symbol']} {ot['side']} [{ot['tf']}] Q{ot['score']}/6 {fp(tr['last'])} {ot['ht']} {fp(ot['entry'])} {ot['entry_reason']} SL{fp(ot['sl'])} TP1{fp(ot['tp1'])} TP2{fp(ot['tp2'])}\n\n{ot['symbol']} {ot['side']} {ot['lev']}x {round(ot['amt'],4)} {fp(ot['qty_usd'])}\nbal {fp(ot['bal'])}");hq.append(f"{co}({tr['tf']})");lta[co]=tm.time()
        else:snd(f"LIVE {an}\n\n{co} FAILED SL - protected")
       elif msg:continue
      tm.sleep(0.4)
@@ -308,8 +288,7 @@ while True:
   if now.weekday()==6 and now.hour==23 and now.minute>=59 and lw!=today:snd(f"📊 WEEKLY\n\n"+rep("weekly"));lw=today
   if (now+timedelta(days=1)).month!=now.month and now.hour==23 and now.minute>=59 and lm!=today:snd(f"📊 MONTHLY\n\n"+rep("monthly"));lm=today
   if not ps and now_ts-ls>SEC:
-   ls=now_ts
-   sync_exchange()
+   ls=now_ts;sync_exchange()
    for co in WL:
     if lta.get(co,0)>now_ts-5400:continue
     an,hi,tr=smc(co)
