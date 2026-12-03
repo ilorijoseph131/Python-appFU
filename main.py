@@ -4,17 +4,16 @@ from flask import Flask
 from threading import Thread
 app=Flask(__name__)
 @app.route('/')
-def _():return "V3.3.6 OLD STRATEGY + AUTO + USD"
+def _():return "V3.3.7 OLD STRATEGY + AUTO + USD"
 def _r():app.run(host='0.0.0.0',port=10000)
 Thread(target=_r,daemon=True).start()
 TT=os.getenv("TELEGRAM_TOKEN")or os.getenv("BOT_TOKEN")or"";CID=os.getenv("CHAT_ID")or os.getenv("TELEGRAM_CHAT_ID")or""
 AK=os.getenv("BYBIT_API_KEY","").strip();AS=os.getenv("BYBIT_SECRET","").strip()or os.getenv("BYBIT_API_SECRET","").strip()
 ex=ccxt.bybit({'apiKey':AK,'secret':AS,'enableRateLimit':True,'options':{'defaultType':'unified'}})
-try:ex.load_markets()
-except:0
 sp=ccxt.okx({'enableRateLimit':True})
-try:sp.load_markets()
-except:0
+for e in [ex,sp]:
+ try:e.load_markets()
+ except:0
 W=timezone(timedelta(hours=1));WL=["BCH/USDT:USDT","ETH/USDT:USDT","SOL/USDT:USDT","BNB/USDT:USDT","DOGE/USDT:USDT","BONK/USDT:USDT","WIF/USDT:USDT","ZEC/USDT:USDT","AVAX/USDT:USDT","DOT/USDT:USDT","ONDO/USDT:USDT","PAXG/USDT:USDT"];TFS=['15m','30m','1h','2h'];MAXT=4;SEC=900;PCT=0.05;MINN=1.0
 act={};cl=[];ps=False;lft={};lta={};lid=0;ls=0;ld=lw=lm=None
 def snd(m):
@@ -24,9 +23,7 @@ def snd(m):
  except:
   try:requests.post(f"https://api.telegram.org/bot{TT}/sendMessage",data={"chat_id":CID,"text":m[:3900]},timeout=12)
   except:0
-def fp(x):
- if x is None:return "N/A"
- return f"${x:.8f}" if x<0.0001 else f"${x:.6f}" if x<0.01 else f"${x:.5f}" if x<1 else f"${x:.4f}" if x<100 else f"${x:.2f}"
+def fp(x):return "N/A" if x is None else f"${x:.8f}" if x<0.0001 else f"${x:.6f}" if x<0.01 else f"${x:.5f}" if x<1 else f"${x:.4f}" if x<100 else f"${x:.2f}"
 def ohlc(s,t,l=120):
  try:return sp.fetch_ohlcv(s,t,limit=l)
  except:
@@ -71,23 +68,19 @@ def lev(en,sl,b):
  if mg*lv*slp>mg*0.20:mg=(mg*0.20)/(lv*slp)
  return lv,max(0.6,min(mg,b*PCT))
 def usd_pnl(sy,sd,en,cur,amt):
- try:
-  if not en or not cur or not amt:return 0.0
-  return float(amt)*float((cur-en) if sd=="LONG" else (en-cur))
+ try:return 0.0 if not en or not cur or not amt else float(amt)*float((cur-en) if sd=="LONG" else (en-cur))
  except:return 0.0
-def add(sy,sd,en,ex_,pn,rs,usd=0):cl.append({"dt":datetime.now(W),"date":datetime.now(W).strftime("%Y-%m-%d"),"sym":sy,"side":sd,"entry":en,"exit":ex_,"pnl":pn,"usd":usd,"res":rs});cl.pop(0) if len(cl)>200 else 0def rep(p="daily"):
- now=datetime.now(W)
- if p=="daily":f=[c for c in cl if c["date"]==now.strftime("%Y-%m-%d")]
- elif p=="weekly":f=[c for c in cl if c["dt"]>=now-timedelta(days=now.weekday())]
- else:f=[c for c in cl if c["dt"].month==now.month]
+def add(sy,sd,en,ex_,pn,rs,usd=0):cl.append({"dt":datetime.now(W),"date":datetime.now(W).strftime("%Y-%m-%d"),"sym":sy,"side":sd,"entry":en,"exit":ex_,"pnl":pn,"usd":usd,"res":rs});cl.pop(0) if len(cl)>200 else 0
+def rep(p="daily"):
+ now=datetime.now(W);f=[c for c in cl if c["date"]==now.strftime("%Y-%m-%d")] if p=="daily" else [c for c in cl if c["dt"]>=now-timedelta(days=now.weekday())] if p=="weekly" else [c for c in cl if c["dt"].month==now.month]
  if not f:return f"📊 {p.upper()} - No closed {bal():.2f} USD"
  tp=sum(c["pnl"] for c in f);tu=sum(c.get("usd",0) for c in f);w=len([c for c in f if c["pnl"]>0]);wr=w/len(f)*100 if f else 0;d="\n".join([f"{'🟢' if c['pnl']>0 else '🔴'} {c['sym']} {c['side']} {c['pnl']:+.2f}% (${c.get('usd',0):+.2f}) {c['res']}" for c in f[-15:]]);return f"📊 {p.upper()} {now.strftime('%Y-%m-%d')} {bal():.2f} USD T{len(f)} W{w} L{len(f)-w} WR{wr:.1f}% Tot{tp:+.2f}% (${tu:+.2f})\n\n{d}\nA{len(act)}/{MAXT}"
-def select_best_entry(side,last,bos_level,fvg_exists,fvg_mid,ema50):
+def sbe(side,last,bos,fvg_exists,fvg_mid,ema50):
  def pd(a,b):return abs(a-b)/b*100 if b else 999
- if fvg_exists and pd(fvg_mid,bos_level)<0.8:return fvg_mid,"FVG 50% + BOS Confluence 🔥"
- if pd(ema50,bos_level)<1.0:return ema50,"EMA50 + BOS Confluence 🔥"
+ if fvg_exists and pd(fvg_mid,bos)<0.8:return fvg_mid,"FVG 50% + BOS Confluence 🔥"
+ if pd(ema50,bos)<1.0:return ema50,"EMA50 + BOS Confluence 🔥"
  if fvg_exists:return fvg_mid,"FVG 50% (Imbalance Fill)"
- return bos_level,"BOS Retest / Major S/R"
+ return bos,"BOS Retest / Major S/R"
 def smc(sym):
  raw=sym.replace("/USDT:USDT","/USDT");o1=ohlc(raw,'1h',100)
  if not o1 or len(o1)<60:return f"{sym}: No 1H",0,None
@@ -95,27 +88,27 @@ def smc(sym):
  for tf in TFS:
   o=ohlc(raw,tf,100)
   if not o or len(o)<60:continue
-  cc=[c[4] for c in o];hh=[c[2] for c in o];ll=[c[3] for c in o];vv=[c[5] for c in o];last=cc[-1];em=ema(cc,50);rs=rsi(cc,14);vm=sum(vv[-20:])/20 if len(vv)>=20 else vv[-1];ph=max(hh[-30:-5]);pl=min(ll[-30:-5]);fvg_bull=hh[-3]<ll[-1];fvg_bear=ll[-3]>hh[-1];fvg_mid_bull=(hh[-3]+ll[-1])/2 if fvg_bull else last;fvg_mid_bear=(ll[-3]+hh[-1])/2 if fvg_bear else last;sc=0;reasons=[]
+  cc=[c[4] for c in o];hh=[c[2] for c in o];ll=[c[3] for c in o];vv=[c[5] for c in o];last=cc[-1];em=ema(cc,50);rs=rsi(cc,14);vm=sum(vv[-20:])/20 if len(vv)>=20 else vv[-1];ph=max(hh[-30:-5]);pl=min(ll[-30:-5]);fb=hh[-3]<ll[-1];fr=ll[-3]>hh[-1];fmb=(hh[-3]+ll[-1])/2 if fb else last;fmr=(ll[-3]+hh[-1])/2 if fr else last;sc=0;re=[]
   if last>ph:
-   if last>em:sc+=1;reasons.append("Above 50EMA")
-   if 50<rs<75:sc+=1;reasons.append(f"RSI {rs:.1f}")
-   if vv[-1]>vm*1.1:sc+=1;reasons.append("Vol OK")
-   if fvg_bull:sc+=1;reasons.append("FVG")
-   if hb:sc+=2;reasons.append("1H Bullish ✅")
+   if last>em:sc+=1;re.append("Above 50EMA")
+   if 50<rs<75:sc+=1;re.append(f"RSI {rs:.1f}")
+   if vv[-1]>vm*1.1:sc+=1;re.append("Vol OK")
+   if fb:sc+=1;re.append("FVG")
+   if hb:sc+=2;re.append("1H Bullish ✅")
    if sc>=4 and sc>bs:
-    bs=sc;be,er=select_best_entry("LONG",last,ph,fvg_bull,fvg_mid_bull,em);sl=min(ll[-10:]);rk=be-sl
+    bs=sc;be,er=sbe("LONG",last,ph,fb,fmb,em);sl=min(ll[-10:]);rk=be-sl
     if rk<=0 or rk<be*0.005:rk=be*0.015;sl=be-rk
-    t1=be+rk*1.5;t2=be+rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"LONG","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ LONG [{tf}] 🟢\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Above EMA50 | RSI {rs:.1f}\nSetup: {', '.join(reasons)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
+    t1=be+rk*1.5;t2=be+rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"LONG","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ LONG [{tf}] 🟢\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Above EMA50 | RSI {rs:.1f}\nSetup: {', '.join(re)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
   elif last<pl:
-   if last<em:sc+=1;reasons.append("Below 50EMA")
-   if 25<rs<50:sc+=1;reasons.append(f"RSI {rs:.1f}")
-   if vv[-1]>vm*1.1:sc+=1;reasons.append("Vol OK")
-   if fvg_bear:sc+=1;reasons.append("FVG")
-   if not hb:sc+=2;reasons.append("1H Bearish ✅")
+   if last<em:sc+=1;re.append("Below 50EMA")
+   if 25<rs<50:sc+=1;re.append(f"RSI {rs:.1f}")
+   if vv[-1]>vm*1.1:sc+=1;re.append("Vol OK")
+   if fr:sc+=1;re.append("FVG")
+   if not hb:sc+=2;re.append("1H Bearish ✅")
    if sc>=4 and sc>bs:
-    bs=sc;be,er=select_best_entry("SHORT",last,pl,fvg_bear,fvg_mid_bear,em);sl=max(hh[-10:]);rk=sl-be
+    bs=sc;be,er=sbe("SHORT",last,pl,fr,fmr,em);sl=max(hh[-10:]);rk=sl-be
     if rk<=0 or rk<be*0.005:rk=be*0.015;sl=be+rk
-    t1=be-rk*1.5;t2=be-rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"SHORT","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ SHORT [{tf}] 🔴\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Below EMA50 | RSI {rs:.1f}\nSetup: {', '.join(reasons)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
+    t1=be-rk*1.5;t2=be-rk*3;rr=abs(t1-be)/abs(be-sl) if be!=sl else 0;bt={"symbol":sym,"side":"SHORT","entry":be,"sl":sl,"tp1":t1,"tp2":t2,"risk":rk,"tf":tf,"entry_reason":er,"score":sc,"be":False,"amt":0,"last":last,"ht":ht};bm=f"{sym} - A+ SHORT [{tf}] 🔴\nQuality: {sc}/6 HIGH\nPrice: {fp(last)}\nTrend: 1H {ht} | {tf} Below EMA50 | RSI {rs:.1f}\nSetup: {', '.join(re)}\n\n🎯 ENTRY: {fp(be)}\n📍 {er}\nSL: {fp(sl)} ({(sl-be)/be*100:+.1f}%)\nTP1: {fp(t1)} ({(t1-be)/be*100:+.1f}%) - Take 50%\nTP2: {fp(t2)} ({(t2-be)/be*100:+.1f}%) - Take rest\nRR: 1:{rr:.1f}\nTrailing ON"
  return (bm,1,bt) if bm else (f"{sym} - Ranging ⚪ | 1H: {ht}",0,None)
 def handle(c,hi,tr):
  if not hi or not tr:return 0,None
@@ -127,7 +120,8 @@ def handle(c,hi,tr):
   if tr.get('score',4)<5:return 0,f"🛡️ {c} FLIP BLOCKED: new {tr['side']} only {tr.get('score')}/6 weak (need 5/6+)"
   if tm.time()-lft.get(c,0)<5400:return 0,f"🛡️ {c} FLIP BLOCKED: cooldown"
   close_one(c,"FLIP");snd(f"🔄 FLIP {c} {o['side']}->{tr['side']} {pn:+.2f}%");lft[c]=tm.time()
- act[c]=tr;return 1,Nonedef open_auto(tr):
+ act[c]=tr;return 1,None
+def open_auto(tr):
  try:
   b=bal()
   if b<5 or len(act)>=MAXT:return None
@@ -189,18 +183,7 @@ def sync_exchange():
   poss=ex.fetch_positions(params={'accountType':'UNIFIED'});real={p['symbol']:float(p.get('contracts',0)or 0) for p in poss if abs(float(p.get('contracts',0)or 0))>0}
   for sy in list(act.keys()):
    if sy not in real:
-    t=act[sy];cur=prc(sy)or t['entry'];en=t['entry'];sd=t['side'];pn=(cur-en)/en*100 if sd=="LONG" else (en-cur)/en*100;u=usd_pnl(sy,sd,en,cur,t.get('amt',0))
-    if sd=="LONG":
-     if cur>=t['tp2']:res="TP2"
-     elif cur>=t['tp1']:res="TP1"
-     elif cur<=t['sl']:res="SL"
-     else:res="EXCH_CLOSED"
-    else:
-     if cur<=t['tp2']:res="TP2"
-     elif cur<=t['tp1']:res="TP1"
-     elif cur>=t['sl']:res="SL"
-     else:res="EXCH_CLOSED"
-    add(sy,sd,en,cur,pn,res,u)
+    t=act[sy];cur=prc(sy)or t['entry'];en=t['entry'];sd=t['side'];pn=(cur-en)/en*100 if sd=="LONG" else (en-cur)/en*100;u=usd_pnl(sy,sd,en,cur,t.get('amt',0));res=("TP2" if cur>=t['tp2'] else "TP1" if cur>=t['tp1'] else "SL" if cur<=t['sl'] else "EXCH_CLOSED") if sd=="LONG" else ("TP2" if cur<=t['tp2'] else "TP1" if cur<=t['tp1'] else "SL" if cur>=t['sl'] else "EXCH_CLOSED");add(sy,sd,en,cur,pn,res,u)
     if "TP2" in res:snd(f"🎯 TP2 {sy} {pn:+.2f}% (${u:+.2f}) REAL HIT {bal():.2f} USD\n\n"+rep("daily"))
     elif "SL" in res:snd(f"🛑 SL {sy} {pn:+.2f}% (${u:+.2f}) REAL HIT {bal():.2f} USD\n\n"+rep("daily"))
     elif "TP1" in res:snd(f"🎯 TP1 {sy} {pn:+.2f}% (${u:+.2f}) REAL HIT {bal():.2f} USD")
@@ -218,14 +201,15 @@ try:
    if sz<0:sd="SHORT"
    act[sy]={"symbol":sy,"side":sd,"entry":en,"sl":en*0.97 if sd=="LONG" else en*1.03,"tp1":en*1.02 if sd=="LONG" else en*0.98,"tp2":en*1.04 if sd=="LONG" else en*0.96,"tf":"REC","score":5,"be":False,"amt":abs(sz),"lev":5,"margin":0,"entry_reason":"Recovered"};set_sl(sy,act[sy]['sl'],act[sy]['tp2'])
 except:0
-snd(f"🚀 V3.3.6 OLD STRATEGY + AUTO {bal():.2f} USD {len(act)}/{MAXT} SL GUARANTEED + SYNC")while True:
+snd(f"🚀 V3.3.7 OLD STRATEGY + AUTO {bal():.2f} USD {len(act)}/{MAXT} SL GUARANTEED + SYNC")
+while True:
  try:
   url=f"https://api.telegram.org/bot{TT}/getUpdates?offset={lid+1}&timeout=20";r=requests.get(url,timeout=25).json()
   for u in r.get("result",[]):
    lid=u["update_id"];txt=u.get("message",{}).get("text","")or""
    if not txt:continue
    low=txt.lower().strip();pts=txt.strip().split()
-   if low in ["/start","/help"]:snd(f"🚀 V3.3.6 OLD STRATEGY {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD {len(act)}/{MAXT} /scan /trade /bal /pause /play /closeall /close PAXG /pnl /daily")
+   if low in ["/start","/help"]:snd(f"🚀 V3.3.7 OLD STRATEGY {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD {len(act)}/{MAXT} /scan /trade /bal /pause /play /closeall /close PAXG /pnl /daily")
    elif low=="/status":snd(f"📊 STATUS {'PAUSED' if ps else 'PLAYING'} {bal():.2f} USD A{len(act)}/{MAXT}")
    elif low in ["/pnl","/report","/daily","/today","/weekly","/monthly","/trades","/trade","/activetrade","/active"]:
     if low in ["/trades","/trade","/activetrade","/active"]:
